@@ -39,7 +39,18 @@ export interface Categoria {
   rol: RolCategoria;
 }
 
-export type EstadoPelicula = 'proximamente' | 'cartelera' | 'salio';
+/**
+ * otro_cine = ya se estrenó pero este conjunto no la exhibe. No va a taquilla, salas ni pasillos;
+ * cuando desaparece del cronograma se marca como "salio" (y su material pasa a los cinepolitos).
+ */
+export type EstadoPelicula = 'proximamente' | 'cartelera' | 'otro_cine' | 'salio';
+
+export const ESTADOS_PELICULA: { id: EstadoPelicula; t: string }[] = [
+  { id: 'proximamente', t: 'Próximamente' },
+  { id: 'cartelera', t: 'En cartelera' },
+  { id: 'otro_cine', t: 'Estrenada en otro cine' },
+  { id: 'salio', t: 'Salió de cartelera' },
+];
 
 export interface Pelicula {
   id: string;
@@ -198,6 +209,17 @@ export interface ItemLista {
   texto: string;
   peliculaId: string | null;
   activo: boolean; // en estrenos: "se exhibe en el conjunto"
+  confianza?: number; // 0-100, qué tan seguro estuvo el lector (OCR) al leer el texto
+}
+
+/** Material del cronograma que no es póster ni standee (impreso, digital…): se usa como checklist */
+export interface OtroMaterial {
+  area: string; // "LOBBY", "CAJA DE LUZ JUNTO A TAQUILLA"…
+  seccion: string; // subtítulo, ej. "Periódicos murales (sección Cumpleaños)"
+  tipo: 'impreso' | 'digital';
+  texto: string;
+  responsable: string;
+  hecho: boolean;
 }
 
 export interface ListasSemana {
@@ -208,6 +230,7 @@ export interface ListasSemana {
   lobbyPasillos: ItemLista[];
   standees: ItemLista[];
   banners: ItemLista[];
+  cajasTaquilla: ItemLista[];
 }
 
 export const LISTAS_VACIAS: ListasSemana = {
@@ -218,6 +241,7 @@ export const LISTAS_VACIAS: ListasSemana = {
   lobbyPasillos: [],
   standees: [],
   banners: [],
+  cajasTaquilla: [],
 };
 
 export interface SalaSemana {
@@ -273,6 +297,9 @@ export interface Semana {
   listas: ListasSemana;
   salas: SalaSemana[];
   noRepetir: boolean;
+  pocosMovimientos: boolean; // "solo lo esencial": deja en su lugar lo que puede seguir ahí
+  otros: OtroMaterial[]; // material impreso/digital del cronograma (checklist)
+  periodo: string; // ej. "PERIODO 4.2 · LANZAMIENTOS SEMANA 45 A 52"
   estado: 'borrador' | 'aplicada';
   resultado: ResultadoSugerencia | null;
   aplicadaPor: string | null;

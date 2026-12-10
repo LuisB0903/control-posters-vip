@@ -27,6 +27,10 @@ jobs:
           if [ -f package-lock.json ]; then npm ci; else npm install; fi
       - name: Compilar
         run: npm run build
+        env:
+          # Dirección secreta del inicio de sesión de administración (Settings → Secrets → Actions → RUTA_ACCESO).
+          # Si no existe el secreto se usa la de src/lib/seguridad.ts.
+          VITE_RUTA_ACCESO: ${{ secrets.RUTA_ACCESO }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

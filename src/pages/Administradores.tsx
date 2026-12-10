@@ -7,6 +7,7 @@ import { useQuien } from '../context/AuthContext';
 import { CabPagina, CampoClave, Icono, useUI } from '../components/ui';
 import { cambiarAdminActivo, registrarMovimiento } from '../lib/acciones';
 import { errorTexto } from '../lib/utilidades';
+import { AYUDA_CLAVE, marcarClaveDebil, problemaClave } from '../lib/seguridad';
 
 export default function Administradores() {
   const d = useData();
@@ -23,7 +24,8 @@ export default function Administradores() {
     e.preventDefault();
     const limpio = limpiarIdAdmin(id);
     if (!limpio) return toast('ID no válido', 'error');
-    if (clave.length < 6) return toast('La contraseña debe tener al menos 6 caracteres', 'error');
+    const problema = problemaClave(clave, limpio);
+    if (problema) return toast(problema, 'error');
     setOcupado(true);
     try {
       // Se crea con una app secundaria para no cerrar tu sesión
@@ -56,11 +58,14 @@ export default function Administradores() {
     e.preventDefault();
     const u = auth.currentUser;
     if (!u || !u.email) return;
-    if (nueva.length < 6) return toast('La nueva contraseña debe tener al menos 6 caracteres', 'error');
+    const problema = problemaClave(nueva, quien.adminId);
+    if (problema) return toast(problema, 'error');
+    if (nueva === actual) return toast('La nueva contraseña debe ser distinta a la actual', 'error');
     try {
       await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, actual));
       await updatePassword(u, nueva);
       await registrarMovimiento(quien, 'Contraseña cambiada', quien.adminId);
+      marcarClaveDebil(false);
       toast('Contraseña actualizada');
       setActual('');
       setNueva('');
@@ -140,8 +145,8 @@ export default function Administradores() {
               </label>
               <label className="campo">
                 <span>Contraseña inicial</span>
-                <CampoClave value={clave} onChange={setClave} required minLength={6} />
-                <small>Mínimo 6 caracteres. Compártela con la persona; después puede cambiarla desde aquí.</small>
+                <CampoClave value={clave} onChange={setClave} required minLength={10} />
+                <small>{AYUDA_CLAVE} Compártela en persona (no por chat); después la persona puede cambiarla desde aquí.</small>
               </label>
               <button className="btn btn-primario" disabled={ocupado}>
                 <Icono n="person_add" /> {ocupado ? 'Creando…' : 'Crear administrador'}
@@ -159,7 +164,8 @@ export default function Administradores() {
               </label>
               <label className="campo">
                 <span>Nueva contraseña</span>
-                <CampoClave value={nueva} onChange={setNueva} required minLength={6} />
+                <CampoClave value={nueva} onChange={setNueva} required minLength={10} />
+                <small>{AYUDA_CLAVE}</small>
               </label>
               <button className="btn">
                 <Icono n="key" /> Cambiar contraseña

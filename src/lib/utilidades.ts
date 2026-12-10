@@ -45,7 +45,10 @@ export function errorTexto(e: unknown): string {
   if (code.indexOf('invalid-credential') >= 0 || code.indexOf('wrong-password') >= 0 || code.indexOf('user-not-found') >= 0)
     return 'ID o contraseña incorrectos.';
   if (code.indexOf('email-already-in-use') >= 0) return 'Ese ID de administrador ya existe.';
-  if (code.indexOf('weak-password') >= 0) return 'La contraseña debe tener al menos 6 caracteres.';
+  if (code.indexOf('weak-password') >= 0 || code.indexOf('password-does-not-meet-requirements') >= 0)
+    return 'La contraseña no cumple los requisitos de seguridad.';
+  if (code.indexOf('requires-recent-login') >= 0) return 'Por seguridad, vuelve a iniciar sesión e inténtalo de nuevo.';
+  if (code.indexOf('user-disabled') >= 0) return 'Esta cuenta está deshabilitada.';
   if (code.indexOf('too-many-requests') >= 0) return 'Demasiados intentos. Espera unos minutos.';
   if (code.indexOf('unavailable') >= 0 || code.indexOf('network') >= 0) return 'Sin conexión. Revisa tu internet.';
   return err && err.message ? err.message : 'Ocurrió un error inesperado.';

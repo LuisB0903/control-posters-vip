@@ -7,6 +7,7 @@ import { CATEGORIAS_DEFAULT, CONFIG_DEFAULT } from '../types';
 import { CampoClave, Cargando, Icono } from '../components/ui';
 import { MarcoAcceso } from '../components/Acceso';
 import { errorTexto } from '../lib/utilidades';
+import { AYUDA_CLAVE, problemaClave, RUTA_ACCESO } from '../lib/seguridad';
 
 /** Pantalla que solo aparece una vez: crea al primer administrador y la configuración inicial */
 export default function Setup() {
@@ -29,13 +30,15 @@ export default function Setup() {
   }, []);
 
   if (estado === 'revisando') return <Cargando />;
-  if (estado === 'hecho') return <Navigate to="/admin/login" replace />;
+  // ya configurado: esta pantalla deja de existir (no se revela dónde está el inicio de sesión)
+  if (estado === 'hecho') return <Navigate to="/" replace />;
 
   const crear = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     if (!limpiarIdAdmin(id)) return setError('Escribe un ID válido (letras o números).');
-    if (clave.length < 6) return setError('La contraseña debe tener al menos 6 caracteres.');
+    const problema = problemaClave(clave, id);
+    if (problema) return setError(problema);
     if (clave !== clave2) return setError('Las contraseñas no coinciden.');
     setEnviando(true);
     try {
@@ -72,7 +75,7 @@ export default function Setup() {
       titulo="Configuración inicial"
       descripcion="Crea al primer administrador del panel. Esta pantalla solo funciona una vez."
       pie={
-        <Link to="/admin/login">
+        <Link to={RUTA_ACCESO}>
           <Icono n="arrow_back" /> Volver a iniciar sesión
         </Link>
       }
@@ -98,14 +101,14 @@ export default function Setup() {
         <div className="ingreso-dos">
           <label className="campo">
             <span>Contraseña</span>
-            <CampoClave value={clave} onChange={setClave} required minLength={6} />
+            <CampoClave value={clave} onChange={setClave} required minLength={10} />
           </label>
           <label className="campo">
             <span>Repetir contraseña</span>
-            <CampoClave value={clave2} onChange={setClave2} required minLength={6} />
+            <CampoClave value={clave2} onChange={setClave2} required minLength={10} />
           </label>
         </div>
-        <small className="muted">Mínimo 6 caracteres.</small>
+        <small className="muted">{AYUDA_CLAVE}</small>
         {error && (
           <div className="ingreso-error" role="alert">
             <Icono n="error" />

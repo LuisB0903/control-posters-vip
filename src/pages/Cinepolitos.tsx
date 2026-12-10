@@ -489,11 +489,6 @@ export default function Cinepolitos() {
           </div>
         )}
 
-        <div className="portal-admin">
-          <Link to="/admin">
-            Acceso administración <Icono n="lock" className="ico-14" />
-          </Link>
-        </div>
       </div>
 
       {elegidos.length > 0 && (

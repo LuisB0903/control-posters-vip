@@ -1,11 +1,12 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getAuth, initializeAuth, inMemoryPersistence, type Auth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore } from 'firebase/firestore';
 import { firebaseConfig } from './firebase-config';
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+// ignoreUndefinedProperties: los campos opcionales sin valor simplemente no se guardan (en vez de dar error)
+export const db = initializeFirestore(app, { ignoreUndefinedProperties: true });
 
 export const configurado = firebaseConfig.apiKey.indexOf('PEGA_AQUI') !== 0;
 

@@ -16,11 +16,13 @@ import Movimientos from './pages/Movimientos';
 import Administradores from './pages/Administradores';
 import Configuracion from './pages/Configuracion';
 import Cinepolitos from './pages/Cinepolitos';
+import { haySesionExpirada, RUTA_ACCESO } from './lib/seguridad';
 
 function RequiereAdmin() {
   const { usuario, admin, cargando, salir } = useAuth();
   if (cargando) return <Cargando texto="Verificando sesión…" />;
-  if (!usuario) return <Navigate to="/admin/login" replace />;
+  // Sin sesión no se muestra (ni se sugiere) dónde está el inicio de sesión: se regresa a la página pública
+  if (!usuario) return <Navigate to={haySesionExpirada() ? RUTA_ACCESO : '/'} replace />;
   if (!admin || !admin.activo)
     return (
       <div className="centro-pantalla">
@@ -62,7 +64,7 @@ export default function App() {
         <HashRouter>
           <Routes>
             <Route path="/" element={<Cinepolitos />} />
-            <Route path="/admin/login" element={<Login />} />
+            <Route path={RUTA_ACCESO} element={<Login />} />
             <Route path="/admin/configuracion-inicial" element={<Setup />} />
             <Route path="/admin" element={<RequiereAdmin />}>
               <Route index element={<Inicio />} />

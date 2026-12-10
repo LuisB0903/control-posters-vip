@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Asignacion, ConfigGeneral, Material, Pieza, ResultadoSugerencia, RolCategoria, Ubicacion } from '../types';
+import type { Asignacion, ConfigGeneral, Material, OtroMaterial, Pieza, ResultadoSugerencia, RolCategoria, Ubicacion } from '../types';
 import { useData } from '../context/DataContext';
 import { Icono, Modal, Poster } from './ui';
 import { etiquetaUbic, mismaUbic } from '../lib/ubicaciones';
@@ -303,6 +303,7 @@ function ElegirMaterial({
           if (o.m.propensoRobo && zona.tipo !== 'lobby' && zona.tipo !== 'gerencia') avisos.push('Propenso a robo');
           if (pasZona && enMismoPasillo.has(o.m.peliculaId || o.m.id)) avisos.push('Ya está en este pasillo');
           if (o.pel && o.pel.estado === 'salio') avisos.push('Salió de cartelera');
+          if (o.pel && o.pel.estado === 'otro_cine') avisos.push('Estrenada en otro cine');
           const cat = d.categoriaPorId.get(o.m.categoriaId);
           const origen = !o.pieza
             ? 'Todas sus piezas ya están asignadas esta semana'
@@ -866,11 +867,13 @@ export function HojaColocacion({
   semana,
   anio,
   config,
+  otros = [],
 }: {
   r: ResultadoSugerencia;
   semana: number;
   anio: number;
   config: ConfigGeneral;
+  otros?: OtroMaterial[];
 }) {
   const grupos = agrupar(r);
   return (
@@ -965,6 +968,39 @@ export function HojaColocacion({
               <li key={i}>{a}</li>
             ))}
           </ul>
+        </>
+      )}
+      {otros.length > 0 && (
+        <>
+          <h2>Otros materiales del cronograma</h2>
+          <table>
+            <thead>
+              <tr>
+                <th style={{ width: '18pt' }}></th>
+                <th>Área</th>
+                <th>Material</th>
+                <th>Responsable</th>
+              </tr>
+            </thead>
+            <tbody>
+              {otros.map((o, i) => (
+                <tr key={i}>
+                  <td>
+                    <span className="casilla" />
+                  </td>
+                  <td style={{ fontSize: '8.5pt' }}>
+                    {o.area}
+                    {o.seccion ? ' · ' + o.seccion : ''}
+                  </td>
+                  <td>
+                    {o.tipo === 'digital' ? '[Digital] ' : ''}
+                    {o.texto}
+                  </td>
+                  <td style={{ fontSize: '8.5pt' }}>{o.responsable}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
     </div>

@@ -4,19 +4,21 @@ import { useData } from '../context/DataContext';
 import { useQuien } from '../context/AuthContext';
 import { CabPagina, Icono, Pestanas, useUI } from '../components/ui';
 import { HojaColocacion, ResultadoVista } from '../components/ResultadoVista';
-import { leerCronograma } from '../lib/ocr';
-import { parseCronograma, semanaDeNombre, type ListasTexto } from '../lib/parseCronograma';
+import { leerCronograma, type LecturaCronograma } from '../lib/ocr';
+import { semanaDeNombre, type ItemLeido } from '../lib/parseCronograma';
 import { mejorCoincidencia } from '../lib/texto';
 import { generarSugerencia, recalcularResultado } from '../lib/sugeridor';
-import { aplicarSugerencia, cambiarEstadoPelicula, guardarSemana, marcarEnCartelera } from '../lib/acciones';
+import { aplicarSugerencia, cambiarEstadoPelicula, guardarSemana, marcarEnCartelera, marcarOtroCine } from '../lib/acciones';
 import { fmtFecha, idSemana, semanaActual, semanasDelAnio, sumarUnMes } from '../lib/fechas';
 import { todasLasSalas } from '../lib/ubicaciones';
 import { errorTexto } from '../lib/utilidades';
 import {
+  ESTADOS_PELICULA,
   LISTAS_VACIAS,
   type Asignacion,
   type ItemLista,
   type ListasSemana,
+  type OtroMaterial,
   type Pelicula,
   type ResultadoSugerencia,
   type SalaSemana,
@@ -25,7 +27,8 @@ import {
 type Paso = 'cronograma' | 'listas' | 'salas' | 'resultado';
 
 const DEF_LISTAS: { k: keyof ListasSemana; t: string; d: string; activo?: string }[] = [
-  { k: 'estrenos', t: 'Semana de estrenos', d: 'Van a taquilla en este orden (4 espacios). Si no hay póster, se pasa a la siguiente.', activo: 'Se exhibe' },
+  { k: 'estrenos', t: 'Semana de estrenos', d: 'Van a taquilla en este orden (4 espacios). Si no hay póster, se pasa a la siguiente. Desmarca "Se exhibe" en las que este cine no va a proyectar.', activo: 'Se exhibe' },
+  { k: 'cajasTaquilla', t: 'Cajas de luz: taquilla', d: 'Si sobran espacios en taquilla después de los estrenos, se rellenan con estas (antes que las taquilleras).' },
   { k: 'prioridadesVip', t: 'Prioridades Cinépolis VIP', d: 'Primeras en lobby y pasillos.' },
   { k: 'apoyo', t: 'Apoyo especial de colocación', d: 'Prioridad después de las de VIP.' },
   { k: 'garantia', t: 'Garantía Cinépolis', d: 'Si van a taquilla, se avisa que lleven el sello.' },
@@ -34,11 +37,28 @@ const DEF_LISTAS: { k: keyof ListasSemana; t: string; d: string; activo?: string
   { k: 'banners', t: 'Banners', d: 'Solo informativo.' },
 ];
 
-function itemsDesdeTexto(textos: string[], peliculas: Pelicula[]): ItemLista[] {
-  return textos.map((t) => {
-    const m = mejorCoincidencia(t, peliculas);
-    return { texto: t, peliculaId: m ? m.item.id : null, activo: true };
+function itemsDesdeTexto(leidos: ItemLeido[], peliculas: Pelicula[]): ItemLista[] {
+  return leidos.map((it) => {
+    const m = mejorCoincidencia(it.texto, peliculas);
+    const pel = m ? m.item : null;
+    // las que ya se marcaron como "estrenada en otro cine" no se exhiben aquí
+    return { texto: it.texto, peliculaId: pel ? pel.id : null, activo: !pel || pel.estado !== 'otro_cine', confianza: it.conf };
   });
+}
+
+function listasDeLectura(l: LecturaCronograma, peliculas: Pelicula[]): ListasSemana {
+  const r = { ...LISTAS_VACIAS };
+  (Object.keys(LISTAS_VACIAS) as (keyof ListasSemana)[]).forEach((k) => {
+    r[k] = itemsDesdeTexto(l.listas[k] || [], peliculas);
+  });
+  return r;
+}
+
+/** Películas que aparecen en alguna lista del cronograma */
+function idsEnListas(listas: ListasSemana): Set<string> {
+  const ids = new Set<string>();
+  (Object.keys(listas) as (keyof ListasSemana)[]).forEach((k) => listas[k].forEach((it) => it.peliculaId && ids.add(it.peliculaId)));
+  return ids;
 }
 
 /** Quita fotos incrustadas para no exceder el tamaño máximo de documento */
@@ -62,10 +82,16 @@ export default function Sugeridor() {
   const [listas, setListas] = useState<ListasSemana>(LISTAS_VACIAS);
   const [salas, setSalas] = useState<SalaSemana[]>([]);
   const [noRepetir, setNoRepetir] = useState(false);
+  const [pocosMovimientos, setPocosMovimientos] = useState(false);
+  const [otros, setOtros] = useState<OtroMaterial[]>([]);
+  const [periodo, setPeriodo] = useState('');
+  const [avisosLectura, setAvisosLectura] = useState<string[]>([]);
   const [resultado, setResultado] = useState<ResultadoSugerencia | null>(null);
   const [progreso, setProgreso] = useState<{ msg: string; pct: number } | null>(null);
   const [textoOcr, setTextoOcr] = useState('');
-  const [pestanaLista, setPestanaLista] = useState<keyof ListasSemana>('estrenos');
+  const [pestanaLista, setPestanaLista] = useState<keyof ListasSemana | 'otros'>('estrenos');
+  // lectura del PDF que se aplica después de cambiar a la semana que dice el cronograma
+  const lecturaPendiente = useRef<LecturaCronograma | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const archivoRef = useRef<HTMLInputElement>(null);
 
@@ -90,13 +116,23 @@ export default function Sugeridor() {
       setListas({ ...LISTAS_VACIAS, ...s.listas });
       setSalas(completarSalas(s.salas));
       setNoRepetir(s.noRepetir);
+      setPocosMovimientos(s.pocosMovimientos);
+      setOtros(s.otros);
+      setPeriodo(s.periodo);
       setResultado(s.resultado);
       setPaso(s.resultado ? 'resultado' : 'listas');
     } else {
       setListas(LISTAS_VACIAS);
       setSalas(completarSalas([]));
+      setOtros([]);
+      setPeriodo('');
       setResultado(null);
       setPaso('cronograma');
+    }
+    setAvisosLectura([]);
+    if (lecturaPendiente.current) {
+      aplicarLectura(lecturaPendiente.current);
+      lecturaPendiente.current = null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -115,29 +151,40 @@ export default function Sugeridor() {
     }
     setProgreso({ msg: 'Iniciando…', pct: 0 });
     try {
-      const texto = await leerCronograma(f, (msg, pct) => setProgreso({ msg, pct }));
-      setTextoOcr(texto);
-      const lt: ListasTexto = parseCronograma(texto);
-      const nuevas: ListasSemana = {
-        estrenos: itemsDesdeTexto(lt.estrenos, d.peliculas),
-        prioridadesVip: itemsDesdeTexto(lt.prioridadesVip, d.peliculas),
-        apoyo: itemsDesdeTexto(lt.apoyo, d.peliculas),
-        garantia: itemsDesdeTexto(lt.garantia, d.peliculas),
-        lobbyPasillos: itemsDesdeTexto(lt.lobbyPasillos, d.peliculas),
-        standees: itemsDesdeTexto(lt.standees, d.peliculas),
-        banners: itemsDesdeTexto(lt.banners, d.peliculas),
-      };
-      setListas(nuevas);
-      setResultado(null);
-      const total = Object.keys(nuevas).reduce((a, k) => a + nuevas[k as keyof ListasSemana].length, 0);
-      toast(total ? 'Se leyeron ' + total + ' títulos. Revisa las listas.' : 'No se encontraron listas. Puedes capturarlas a mano.', total ? 'ok' : 'error');
-      setPaso('listas');
+      const lectura = await leerCronograma(f, (msg, pct) => setProgreso({ msg, pct }));
+      // la semana escrita dentro del cronograma manda sobre la del nombre del archivo
+      const semPdf = lectura.semana || sem;
+      if (semPdf && semPdf !== semana && semPdf !== sem) {
+        lecturaPendiente.current = lectura;
+        setSemana(semPdf);
+        toast('El cronograma es de la semana ' + semPdf + '; se cambió a esa semana', 'info');
+      } else aplicarLectura(lectura);
     } catch (e) {
       toast('No se pudo leer el PDF: ' + errorTexto(e), 'error');
     } finally {
       setProgreso(null);
       if (archivoRef.current) archivoRef.current.value = '';
     }
+  };
+
+  const aplicarLectura = (lectura: LecturaCronograma) => {
+    setTextoOcr(lectura.texto);
+    const nuevas = listasDeLectura(lectura, d.peliculas);
+    setListas(nuevas);
+    setOtros(lectura.otros);
+    setPeriodo(lectura.periodo);
+    setAvisosLectura(lectura.avisos);
+    setResultado(null);
+    const total = Object.keys(nuevas).reduce((a, k) => a + nuevas[k as keyof ListasSemana].length, 0);
+    const dudosos = Object.keys(nuevas).reduce((a, k) => a + nuevas[k as keyof ListasSemana].filter((i) => (i.confianza ?? 100) < 75).length, 0);
+    toast(
+      total
+        ? 'Se leyeron ' + total + ' títulos y ' + lectura.otros.length + ' materiales más.' + (dudosos ? ' Revisa los ' + dudosos + ' marcados en amarillo.' : '')
+        : 'No se encontraron listas. Puedes capturarlas a mano.',
+      total ? 'ok' : 'error',
+    );
+    setPestanaLista('estrenos');
+    setPaso('listas');
   };
 
   const rebuscar = () => {
@@ -163,7 +210,7 @@ export default function Sugeridor() {
           sala: s.sala,
           peliculas: s.peliculas.filter((p) => {
             const pel = d.peliculaPorId.get(p);
-            return pel && pel.estado !== 'salio';
+            return pel && pel.estado !== 'salio' && pel.estado !== 'otro_cine';
           }),
         })),
       ),
@@ -179,8 +226,65 @@ export default function Sugeridor() {
     return d.peliculas.filter((p) => p.estado === 'cartelera' && !ids.has(p.id));
   }, [salas, d.peliculas]);
 
-  const marcarSalieron = async () => {
-    const lista = sinFuncion.slice();
+  // "Estrenada en otro cine" que ya no aparece en ninguna lista del cronograma → ya salió
+  const desaparecidas = useMemo(() => {
+    const ids = idsEnListas(listas);
+    if (!ids.size) return [] as Pelicula[];
+    const enSalas = new Set<string>();
+    salas.forEach((s) => s.peliculas.forEach((p) => enSalas.add(p)));
+    return d.peliculas.filter((p) => p.estado === 'otro_cine' && !ids.has(p.id) && !enSalas.has(p.id));
+  }, [listas, salas, d.peliculas]);
+
+  // Estrenos desmarcados ("no se exhibe") que aún no están como "Estrenada en otro cine"
+  // (pueden venir como Próximamente o como En cartelera)
+  const noSeExhiben = useMemo(() => {
+    const r: Pelicula[] = [];
+    listas.estrenos.forEach((it) => {
+      if (it.activo || !it.peliculaId) return;
+      const p = d.peliculaPorId.get(it.peliculaId);
+      if (p && (p.estado === 'proximamente' || p.estado === 'cartelera') && r.indexOf(p) < 0) r.push(p);
+    });
+    return r;
+  }, [listas.estrenos, d.peliculaPorId]);
+
+  // Al revés: marcadas como "Estrenada en otro cine" pero en estrenos dice que sí se exhiben
+  const siSeExhiben = useMemo(() => {
+    const r: Pelicula[] = [];
+    listas.estrenos.forEach((it) => {
+      if (!it.activo || !it.peliculaId) return;
+      const p = d.peliculaPorId.get(it.peliculaId);
+      if (p && p.estado === 'otro_cine' && r.indexOf(p) < 0) r.push(p);
+    });
+    return r;
+  }, [listas.estrenos, d.peliculaPorId]);
+
+  const regresarAProximamente = async () => {
+    setOcupado(true);
+    try {
+      for (const p of siSeExhiben) {
+        await cambiarEstadoPelicula(quien, p, 'proximamente', d.materiales.filter((m) => m.peliculaId === p.id));
+      }
+      toast(siSeExhiben.length + ' película(s) regresada(s) a "Próximamente"');
+    } catch (e) {
+      toast(errorTexto(e), 'error');
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const marcarNoSeExhiben = async () => {
+    setOcupado(true);
+    try {
+      await marcarOtroCine(quien, noSeExhiben);
+      toast(noSeExhiben.length + ' película(s) marcada(s) como "Estrenada en otro cine"');
+    } catch (e) {
+      toast(errorTexto(e), 'error');
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const marcarSalieron = async (lista: Pelicula[], motivo: string) => {
     const hasta = sumarUnMes(new Date());
     const conMaterial = lista.filter((p) => d.materiales.some((m) => m.peliculaId === p.id && m.piezas.some((x) => x.estado === 'activa')));
     const ok = await confirmar({
@@ -188,7 +292,7 @@ export default function Sugeridor() {
       mensaje: (
         <>
           <p>
-            Estas películas ya no tienen función esta semana: <b>{lista.map((p) => p.titulo).join(', ')}</b>.
+            {motivo}: <b>{lista.map((p) => p.titulo).join(', ')}</b>.
           </p>
           <p>
             {conMaterial.length > 0 ? (
@@ -256,6 +360,18 @@ export default function Sugeridor() {
       ).catch((e) => toast('No se pudo guardar el checklist: ' + errorTexto(e), 'error'));
     }, 1200);
   };
+  // Checklist de otros materiales (impreso/digital): también se guarda solo
+  const timerOtros = useRef<number | undefined>(undefined);
+  const marcarOtros = (n: OtroMaterial[]) => {
+    setOtros(n);
+    window.clearTimeout(timerOtros.current);
+    const datos = { ...datosSemana(), otros: n };
+    timerOtros.current = window.setTimeout(() => {
+      guardarSemana(quien, datos, 'checklist de otros materiales: ' + n.filter((o) => o.hecho).length + ' de ' + n.length).catch((e) =>
+        toast('No se pudo guardar el checklist: ' + errorTexto(e), 'error'),
+      );
+    }, 1200);
+  };
   const cambiosManuales = resultado ? resultado.asignaciones.filter((a) => a.manual).length : 0;
   const editarAsignaciones = (asignaciones: Asignacion[]) => {
     if (!resultado) return;
@@ -285,6 +401,7 @@ export default function Sugeridor() {
       listas,
       salas,
       noRepetir,
+      pocosMovimientos,
     });
     // Conserva el checklist de lo que sigue igual (mismo lugar, mismo material y pieza)
     const clave = (a: Asignacion) => a.zona.tipo + '|' + a.zona.sala + '|' + a.materialId + '#' + a.piezaN;
@@ -301,6 +418,9 @@ export default function Sugeridor() {
     listas,
     salas,
     noRepetir,
+    pocosMovimientos,
+    otros,
+    periodo,
     estado: existente && existente.estado === 'aplicada' ? ('aplicada' as const) : ('borrador' as const),
     resultado: resultadoVivo ? limpiarResultado(resultadoVivo) : null,
     aplicadaPor: existente ? existente.aplicadaPor : null,
@@ -541,20 +661,65 @@ export default function Sugeridor() {
               </button>
             </div>
           </div>
-          <Pestanas<keyof ListasSemana>
+          {periodo && <p className="muted chico">{periodo}</p>}
+          {avisosLectura.length > 0 && (
+            <div className="alerta alerta-aviso">
+              {avisosLectura.map((a, i) => (
+                <div key={i}>{a}</div>
+              ))}
+            </div>
+          )}
+          <Pestanas<keyof ListasSemana | 'otros'>
             valor={pestanaLista}
             onCambio={setPestanaLista}
-            opciones={DEF_LISTAS.map((l) => ({
-              id: l.k,
-              etiqueta: (
-                <>
-                  {l.t}
-                  {listas[l.k].some((it) => !it.peliculaId) && <span className="pestana-alerta" title="Tiene títulos sin coincidencia" />}
-                </>
-              ),
-              cuenta: listas[l.k].length,
-            }))}
+            opciones={[
+              ...DEF_LISTAS.map((l) => ({
+                id: l.k as keyof ListasSemana | 'otros',
+                etiqueta: (
+                  <>
+                    {l.t}
+                    {listas[l.k].some((it) => !it.peliculaId || (it.confianza ?? 100) < 75) && (
+                      <span className="pestana-alerta" title="Tiene títulos sin coincidencia o por revisar" />
+                    )}
+                  </>
+                ),
+                cuenta: listas[l.k].length,
+              })),
+              { id: 'otros' as const, etiqueta: <>Otros materiales</>, cuenta: otros.length },
+            ]}
           />
+          {pestanaLista === 'estrenos' && noSeExhiben.length > 0 && (
+            <div className="alerta alerta-info fila-entre">
+              <span>
+                Ya se estrenaron pero este cine no las exhibe: <b>{noSeExhiben.map((p) => p.titulo).join(', ')}</b>. Márcalas para
+                que el sugeridor deje de ponerlas como "próximamente". Cuando desaparezcan del cronograma se te pedirá marcarlas como
+                salidas.
+              </span>
+              <button className="btn btn-chico btn-vip" onClick={marcarNoSeExhiben} disabled={ocupado}>
+                <Icono n="theaters" /> Marcar "Estrenada en otro cine"
+              </button>
+            </div>
+          )}
+          {pestanaLista === 'estrenos' && siSeExhiben.length > 0 && (
+            <div className="alerta alerta-aviso fila-entre">
+              <span>
+                Están marcadas como "Estrenada en otro cine" pero aquí dice que sí se exhiben:{' '}
+                <b>{siSeExhiben.map((p) => p.titulo).join(', ')}</b>. Mientras sigan así, el sugeridor no las pondrá en taquilla.
+              </span>
+              <button className="btn btn-chico" onClick={regresarAProximamente} disabled={ocupado}>
+                <Icono n="undo" /> Regresarlas a "Próximamente"
+              </button>
+            </div>
+          )}
+          {pestanaLista === 'otros' && (
+            <div>
+              <p className="muted chico">
+                Material impreso y digital del cronograma (menús, promociones, comunicación interna, animaciones en pantallas). El
+                sugeridor no lo mueve; en el último paso lo tienes como checklist.
+              </p>
+              <ChecklistOtros otros={otros} />
+            </div>
+          )}
           {DEF_LISTAS.filter((l) => l.k === pestanaLista).map((l) => (
             <EditorLista
               key={l.k}
@@ -562,6 +727,7 @@ export default function Sugeridor() {
               etiquetaActivo={l.activo}
               items={listas[l.k]}
               peliculas={peliculasOrdenadas}
+              mostrarEstado={l.k === 'estrenos'}
               onCambio={(items) => setListas({ ...listas, [l.k]: items })}
             />
           ))}
@@ -605,6 +771,10 @@ export default function Sugeridor() {
               <label className="check chico negrita">
                 <input type="checkbox" checked={noRepetir} onChange={(e) => setNoRepetir(e.target.checked)} />
                 No repetir en ninguno de los 2 pasillos
+              </label>
+              <label className="check chico negrita" title="Deja en su lugar lo que puede seguir ahí; solo mueve lo esencial">
+                <input type="checkbox" checked={pocosMovimientos} onChange={(e) => setPocosMovimientos(e.target.checked)} />
+                Mínimos movimientos (solo lo esencial)
               </label>
               <button className="btn btn-chico btn-vip" onClick={copiarSemanaAnterior}>
                 <Icono n="content_copy" /> Copiar de la semana anterior
@@ -693,7 +863,27 @@ export default function Sugeridor() {
                 Estas películas siguen "En cartelera" pero ya no tienen función esta semana: <b>{sinFuncion.map((p) => p.titulo).join(', ')}</b>.
                 Al marcarlas como salidas, su material se publica para los cinepolitos.
               </span>
-              <button className="btn btn-chico btn-vip" onClick={marcarSalieron} disabled={ocupado}>
+              <button
+                className="btn btn-chico btn-vip"
+                onClick={() => marcarSalieron(sinFuncion, 'Estas películas ya no tienen función esta semana')}
+                disabled={ocupado}
+              >
+                <Icono n="logout" /> Marcarlas "Salió de cartelera"
+              </button>
+            </div>
+          )}
+
+          {desaparecidas.length > 0 && (
+            <div className="alerta alerta-aviso mt fila-entre">
+              <span>
+                Se estrenaron en otros cines y ya desaparecieron del cronograma: <b>{desaparecidas.map((p) => p.titulo).join(', ')}</b>.
+                Al marcarlas como salidas, su material se publica para los cinepolitos.
+              </span>
+              <button
+                className="btn btn-chico btn-vip"
+                onClick={() => marcarSalieron(desaparecidas, 'Ya no aparecen en el cronograma')}
+                disabled={ocupado}
+              >
                 <Icono n="logout" /> Marcarlas "Salió de cartelera"
               </button>
             </div>
@@ -704,6 +894,15 @@ export default function Sugeridor() {
             {noRepetir
               ? 'cada película aparece en un solo pasillo. Si falta material, se usa publicidad del cine y, si aún así no alcanza, se repite pero en el otro pasillo.'
               : 'una película puede estar en ambos pasillos, pero nunca dos veces en el mismo.'}
+            {pocosMovimientos && (
+              <>
+                <br />
+                <b>Mínimos movimientos:</b> se colocan los estrenos, los pósters de salas y las prioridades VIP y de apoyo; lo
+                demás que ya está colocado y sigue vigente se queda en su lugar.
+              </>
+            )}
+            <br />
+            Lo que ya esté en su lugar se marcará solo como colocado en el checklist.
           </div>
 
           <div className="fila-entre mt">
@@ -721,6 +920,22 @@ export default function Sugeridor() {
       {paso === 'resultado' && resultadoVivo && (
         <div>
           <ResultadoVista r={resultadoVivo} onEditar={editarAsignaciones} onMarcar={marcarColocados} />
+          {otros.length > 0 && (
+            <div className="panel mt">
+              <div className="panel-titulo">
+                <span className="icono-caja oro">
+                  <Icono n="checklist" />
+                </span>
+                <div>
+                  <h3>
+                    Otros materiales del cronograma · {otros.filter((o) => o.hecho).length} de {otros.length}
+                  </h3>
+                  <p>Material impreso y digital por área. Marca lo que ya quedó listo; se guarda solo.</p>
+                </div>
+              </div>
+              <ChecklistOtros otros={otros} onCambio={marcarOtros} />
+            </div>
+          )}
           <div className="barra-acciones">
             <dl className="cifras cifras-compactas cifras-en-linea">
               <div>
@@ -742,7 +957,7 @@ export default function Sugeridor() {
               <button className="btn" onClick={generar}>
                 <Icono n="refresh" /> Regenerar
               </button>
-              <button className="btn btn-vip" onClick={() => imprimir(<HojaColocacion r={resultadoVivo} semana={semana} anio={anio} config={d.config} />)}>
+              <button className="btn btn-vip" onClick={() => imprimir(<HojaColocacion r={resultadoVivo} semana={semana} anio={anio} config={d.config} otros={otros} />)}>
                 <Icono n="print" /> Imprimir hoja
               </button>
               <button className="btn btn-primario" onClick={aplicar} disabled={ocupado}>
@@ -756,6 +971,50 @@ export default function Sugeridor() {
   );
 }
 
+/* ───────── Otros materiales (impreso y digital) ───────── */
+function ChecklistOtros({ otros, onCambio }: { otros: OtroMaterial[]; onCambio?: (n: OtroMaterial[]) => void }) {
+  if (!otros.length) return <p className="muted">No se encontraron otros materiales en el cronograma.</p>;
+  const grupos: { titulo: string; items: { o: OtroMaterial; i: number }[] }[] = [];
+  otros.forEach((o, i) => {
+    const titulo = o.area + (o.seccion ? ' · ' + o.seccion : '');
+    let g = grupos.find((x) => x.titulo === titulo);
+    if (!g) {
+      g = { titulo, items: [] };
+      grupos.push(g);
+    }
+    g.items.push({ o, i });
+  });
+  return (
+    <div className="pila">
+      {grupos.map((g) => (
+        <div key={g.titulo}>
+          <div className="negrita chico">{g.titulo}</div>
+          <ul className="lista-limpia">
+            {g.items.map(({ o, i }) => (
+              <li key={i}>
+                <label className="check chico" style={{ alignItems: 'flex-start', opacity: o.hecho ? 0.6 : 1 }}>
+                  {onCambio && (
+                    <input
+                      type="checkbox"
+                      checked={o.hecho}
+                      onChange={(e) => onCambio(otros.map((x, j) => (j === i ? { ...x, hecho: e.target.checked } : x)))}
+                    />
+                  )}
+                  <span>
+                    <span className={'chip ' + (o.tipo === 'digital' ? 'chip-azul' : '')}>{o.tipo === 'digital' ? 'Digital' : 'Impreso'}</span>{' '}
+                    <span style={{ textDecoration: o.hecho ? 'line-through' : undefined }}>{o.texto}</span>
+                    {o.responsable && <span className="muted"> · {o.responsable}</span>}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ───────── Editor de una lista ───────── */
 function EditorLista({
   items,
@@ -763,13 +1022,20 @@ function EditorLista({
   onCambio,
   descripcion,
   etiquetaActivo,
+  mostrarEstado,
 }: {
   items: ItemLista[];
   peliculas: Pelicula[];
   onCambio: (items: ItemLista[]) => void;
   descripcion: string;
   etiquetaActivo?: string;
+  mostrarEstado?: boolean;
 }) {
+  const estadoDe = (id: string | null) => {
+    if (!mostrarEstado || !id) return null;
+    const p = peliculas.find((x) => x.id === id);
+    return p ? ESTADOS_PELICULA.find((e) => e.id === p.estado) || null : null;
+  };
   const cambiar = (i: number, cambios: Partial<ItemLista>) => {
     const n = items.slice();
     n[i] = { ...n[i], ...cambios };
@@ -792,9 +1058,10 @@ function EditorLista({
         <div className="lista-fila" key={i}>
           <span className="lista-num">{i + 1}</span>
           <input
-            className="compacto"
+            className={'compacto' + ((it.confianza ?? 100) < 75 ? ' por-revisar' : '')}
+            title={(it.confianza ?? 100) < 75 ? 'El lector no está seguro de este texto (' + it.confianza + '%). Revísalo.' : undefined}
             value={it.texto}
-            onChange={(e) => cambiar(i, { texto: e.target.value })}
+            onChange={(e) => cambiar(i, { texto: e.target.value, confianza: undefined })}
             onBlur={() => {
               if (!it.peliculaId) {
                 const m = mejorCoincidencia(it.texto, peliculas);
@@ -820,6 +1087,14 @@ function EditorLista({
             <label className="check chico" title={etiquetaActivo}>
               <input type="checkbox" checked={it.activo} onChange={(e) => cambiar(i, { activo: e.target.checked })} />
               <span className="oculto-movil">{etiquetaActivo}</span>
+              {(() => {
+                const e = estadoDe(it.peliculaId);
+                return e && e.id !== 'proximamente' ? (
+                  <span className={'chip estado-' + e.id} title={'Estado en inventario: ' + e.t}>
+                    {e.t}
+                  </span>
+                ) : null;
+              })()}
             </label>
           ) : (
             <span />

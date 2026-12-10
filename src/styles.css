@@ -1337,6 +1337,12 @@ input.compacto {
   border-color: var(--rojo-borde);
   color: var(--rojo-texto);
 }
+.estado-otro_cine {
+  background: var(--azul-suave, var(--gris-suave));
+  border-color: var(--azul-borde, var(--gris-borde));
+  color: var(--azul-texto, var(--muted));
+  border-style: dashed;
+}
 .estado-salio {
   background: var(--gris-suave);
   border-color: var(--gris-borde);
@@ -6487,4 +6493,27 @@ select.lista-match.sin-coincidencia {
   .acceso-rapido:hover .acceso-rapido-flecha {
     transform: none;
   }
+}
+
+/* Lector del cronograma: texto dudoso y checklist de otros materiales */
+input.por-revisar {
+  border-color: var(--oro-borde);
+  background: var(--oro-suave);
+}
+.lista-limpia {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+/* Estado de la película junto a "Se exhibe" (estrenos) */
+.lista-fila .check {
+  flex-wrap: wrap;
+  max-width: 230px;
+  row-gap: 4px;
+}
+.lista-fila .check .chip {
+  font-size: 10px;
+  white-space: nowrap;
 }

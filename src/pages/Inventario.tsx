@@ -23,13 +23,9 @@ import { BODEGA, etiquetaUbic, opcionesUbic, ubicDeKey, ubicKey } from '../lib/u
 import { contiene } from '../lib/texto';
 import { fmtFecha, sumarUnMes, vencido } from '../lib/fechas';
 import { comprimirImagen, errorTexto } from '../lib/utilidades';
-import type { EstadoPelicula, EstadoPieza, Material, Pelicula } from '../types';
+import { ESTADOS_PELICULA, type EstadoPelicula, type EstadoPieza, type Material, type Pelicula } from '../types';
 
-const ESTADOS: { id: EstadoPelicula; t: string }[] = [
-  { id: 'proximamente', t: 'Próximamente' },
-  { id: 'cartelera', t: 'En cartelera' },
-  { id: 'salio', t: 'Salió de cartelera' },
-];
+const ESTADOS = ESTADOS_PELICULA;
 
 export default function Inventario() {
   const d = useData();

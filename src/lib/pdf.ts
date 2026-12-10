@@ -6,6 +6,9 @@ import type * as PdfJs from 'pdfjs-dist';
 const pdfjsLib = pdfjsLegacy as unknown as typeof PdfJs;
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
+/** Códigos de operaciones de dibujo (para ubicar imágenes en la página) */
+export const OPS = pdfjsLib.OPS;
+
 export async function abrirPdf(file: File) {
   const data = new Uint8Array(await file.arrayBuffer());
   // isEvalSupported: false mitiga CVE-2024-4367 (ejecución de JS desde un PDF malicioso) en pdfjs 3.x

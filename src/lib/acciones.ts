@@ -8,6 +8,7 @@ import {
   serverTimestamp,
   Timestamp,
   writeBatch,
+  type DocumentData,
   type WriteBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -40,6 +41,7 @@ export interface Quien {
 const ESTADOS_PELI: Record<EstadoPelicula, string> = {
   proximamente: 'Próximamente',
   cartelera: 'En cartelera',
+  otro_cine: 'Estrenada en otro cine',
   salio: 'Salió de cartelera',
 };
 
@@ -165,7 +167,7 @@ export async function crearMaterial(
 
 export async function actualizarPelicula(q: Quien, p: Pelicula, cambios: Partial<Pelicula>, detalle: string) {
   const b = writeBatch(db);
-  const limpio: Record<string, unknown> = {};
+  const limpio: DocumentData = {};
   Object.keys(cambios).forEach((k) => {
     if (k !== 'id') limpio[k] = (cambios as Record<string, unknown>)[k];
   });
@@ -185,7 +187,7 @@ export async function cambiarEstadoPelicula(
   materialesDePelicula: Material[],
 ) {
   const b = writeBatch(db);
-  const cambios: Record<string, unknown> = { estado };
+  const cambios: DocumentData = { estado };
   if (estado === 'salio') {
     const desde = new Date();
     const hasta = sumarUnMes(desde);
@@ -271,7 +273,7 @@ export async function editarMaterial(
   cambios: { version?: number; arte?: string; imagenUrl?: string | null; notas?: string; categoriaId?: string; titulo?: string; propensoRobo?: boolean },
 ) {
   const b = writeBatch(db);
-  b.update(doc(db, 'materiales', m.id), cambios as Record<string, unknown>);
+  b.update(doc(db, 'materiales', m.id), cambios as DocumentData);
   log(b, q, 'Material editado', nombreMaterial(m) + ': ' + Object.keys(cambios).join(', '));
   await b.commit();
 }
@@ -352,6 +354,15 @@ export async function aplicarSugerencia(
     'Sugerencia aplicada',
     'Semana ' + s.semana + ' de ' + s.anio + ': ' + resultado.movimientos.length + ' movimiento(s) de piezas',
   );
+}
+
+/** Ya se estrenaron pero este conjunto no las exhibe */
+export async function marcarOtroCine(q: Quien, peliculas: Pelicula[]) {
+  if (!peliculas.length) return;
+  const b = writeBatch(db);
+  peliculas.forEach((p) => b.update(doc(db, 'peliculas', p.id), { estado: 'otro_cine' }));
+  log(b, q, 'Estado de película', peliculas.map((p) => p.titulo).join(', ') + ' → Estrenada en otro cine');
+  await b.commit();
 }
 
 export async function marcarEnCartelera(q: Quien, peliculas: Pelicula[]) {

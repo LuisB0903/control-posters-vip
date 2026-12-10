@@ -160,13 +160,15 @@ npm run dev
 Abre la dirección que aparece (normalmente <http://localhost:5173>).
 
 - `http://localhost:5173/#/` → página de **cinepolitos**.
-- `http://localhost:5173/#/admin` → **panel de administración**.
+- `http://localhost:5173/#/acceso-7k4m2q` → **inicio de sesión de administración** (dirección por defecto; ver "Seguridad del acceso" para cambiarla).
+
+> La página de cinepolitos **no tiene ningún botón** hacia la administración y `#/admin` sin sesión regresa a la página pública. Guarda la dirección del inicio de sesión en favoritos.
 
 ### Crear el primer administrador
 
 La primera vez entra a **`#/admin/configuracion-inicial`** (o en el login aparece el enlace "Crea el primero aquí"):
 
-1. Escribe tu **ID** (con este vas a iniciar sesión), tu **nombre** y una **contraseña** (mínimo 6 caracteres).
+1. Escribe tu **ID** (con este vas a iniciar sesión), tu **nombre** y una **contraseña** (mínimo 10 caracteres, con letras y números, sin incluir tu ID).
 2. **Crear administrador**. Entrarás directo al panel.
 
 > Esa pantalla solo funciona **una vez**. Los demás administradores se crean desde **Administradores** dentro del panel.
@@ -205,7 +207,24 @@ https://TU-USUARIO.github.io/control-posters-vip/
 ```
 
 - Cinepolitos: `https://TU-USUARIO.github.io/control-posters-vip/#/`
-- Administración: `https://TU-USUARIO.github.io/control-posters-vip/#/admin`
+- Administración: `https://TU-USUARIO.github.io/control-posters-vip/#/` + tu dirección secreta (ver abajo)
+
+### 6.3.1 Seguridad del acceso (recomendado)
+
+Como el repositorio es público, cualquiera podría ver la dirección por defecto del inicio de sesión en el código. Ponle una propia:
+
+1. En el repositorio → **Settings → Secrets and variables → Actions → New repository secret**.
+2. Nombre: `RUTA_ACCESO`. Valor: una palabra difícil de adivinar, por ejemplo `entrada-q7m3x9` (sin espacios).
+3. Vuelve a publicar (Actions → "Publicar en GitHub Pages" → **Run workflow**). El inicio de sesión quedará en `…/#/entrada-q7m3x9`.
+
+Además, el panel ya trae:
+
+- **Sin botón ni enlace** al panel en la página pública; `#/admin` y `#/admin/login` llevan a la página de cinepolitos si no hay sesión.
+- **Bloqueo por intentos**: 5 contraseñas incorrectas bloquean el formulario 5 minutos (luego 10, 20… hasta 1 hora). Firebase también limita los intentos por su lado.
+- **Sesión que no se queda abierta**: por defecto la sesión se borra al cerrar el navegador (marca "Mantener la sesión en este equipo" solo en tu propio equipo) y se cierra sola tras **30 minutos sin uso**.
+- **Contraseñas fuertes**: mínimo 10 caracteres con letras y números. Si entras con una contraseña débil, el panel te pide cambiarla.
+
+> La dirección secreta solo evita que la encuentren por casualidad; la protección real es la contraseña y las reglas de Firestore. En Firebase → Authentication → **Settings** conviene activar también **Password policy** (mínimo 10 caracteres) y **Email enumeration protection**.
 
 ### 6.4 Actualizar el sitio después
 
@@ -233,7 +252,7 @@ Haz esto una sola vez, en este orden:
    - Pega la **clave de TMDB** → **Probar** → **Guardar clave**.
    - **Espacios físicos**: ya vienen 27 carteleras en el pasillo 1-3 (salas 1, 2, 3) y 43 en el 4-10 (salas 4 a 10), taquilla 4, lobby 2, gerencia 2. Ajusta los standees si hace falta.
    - **Categorías**: puedes agregar más (por ejemplo "Display de piso"). El **uso** le dice al sugeridor dónde puede ir ese material.
-2. **Administradores** → crea a los demás administradores (ID, nombre y contraseña inicial de mínimo 6 caracteres). Las contraseñas se ven en círculos; mantén presionado el ojo para verlas.
+2. **Administradores** → crea a los demás administradores (ID, nombre y contraseña inicial de mínimo 10 caracteres con letras y números). Las contraseñas se ven en círculos; mantén presionado el ojo para verlas.
 3. **Empleados** → **Importar desde PDF de horarios**: sube el reporte semanal del sistema (el mismo PDF de horarios, por ejemplo `SA1224_46_….pdf`). Se leen los ID y nombres (con tu PDF de la semana 46 se leen los 38). Repite cuando haya personal nuevo.
 4. **Inventario** → **Registrar material** para cada póster que tengas:
    - Elige la categoría, escribe el título → **Buscar en TMDB** → elige la película → elige la imagen de la versión.
@@ -250,14 +269,20 @@ Haz esto una sola vez, en este orden:
 
 ### 8.1 Sugeridor semanal
 
-1. **Cronograma**: sube el PDF (`Cronograma_VIP___SEM_46.pdf`). La semana se detecta del nombre del archivo. El lector tarda alrededor de un minuto; la primera vez descarga el idioma español (~2 MB).
-2. **Revisar listas**: verás 7 pestañas (Semana de estrenos, Prioridades VIP, Apoyo especial, Garantía, Lobby y pasillos, Standees, Banners). En cada fila:
-   - Corrige el texto si el lector se equivocó.
+1. **Cronograma**: sube el PDF (`Cronograma VIP — SEM 50.pdf`). La semana se toma de lo que dice el cronograma ("SEMANA 50: SOLO COLOCAR…") o del nombre del archivo. El lector tarda alrededor de un minuto; la primera vez descarga el idioma español (~2 MB).
+   - El texto real del PDF (material impreso, material digital, lobby, comunicación interna) se lee **exacto**.
+   - Las listas de películas vienen como imágenes: el lector borra las miniaturas de los pósters, lee cada imagen a dos tamaños, se queda con la mejor lectura de cada renglón, lee aparte los renglones que se haya saltado y separa las columnas (standees y banners van lado a lado).
+   - Los títulos borrosos se corrigen con el mismo título leído con claridad en otra lista.
+2. **Revisar listas**: pestañas Semana de estrenos, Cajas de luz taquilla, Prioridades VIP, Apoyo especial, Garantía, Lobby y pasillos, Standees, Banners y **Otros materiales**. En cada fila:
+   - Corrige el texto si el lector se equivocó. Los renglones en **amarillo** son los que el lector no leyó con seguridad. Arriba aparece un aviso si a una lista numerada le falta algún número.
    - Elige la película del inventario (casi siempre ya viene elegida).
-   - En **Estrenos**, desmarca "Se exhibe" si el conjunto no la va a tener.
+   - En **Estrenos**, desmarca "Se exhibe" si el conjunto no la va a tener. Aparecerá el botón **Marcar "Estrenada en otro cine"**: así el sugeridor deja de ponerla como "próximamente".
    - Si registras películas nuevas mientras tanto, usa **Volver a buscar coincidencias**.
-3. **Salas y opciones**: asigna la película (o películas) de cada sala. **Copiar de la semana anterior** te ahorra trabajo. Activa **"No repetir en ninguno de los 2 pasillos"** si quieres que los pasillos se vean distintos.
-4. **Sugerencia**: revisa taquilla, standees, lobby, salas y pasillos, los avisos y la tabla de movimientos.
+3. **Salas y opciones**: asigna la película (o películas) de cada sala. **Copiar de la semana anterior** te ahorra trabajo. Opciones:
+   - **"No repetir en ninguno de los 2 pasillos"** si quieres que los pasillos se vean distintos.
+   - **"Mínimos movimientos (solo lo esencial)"**: se colocan los estrenos, los pósters de salas y las prioridades VIP y de apoyo; lo demás que ya está colocado y sigue vigente se queda donde está.
+   - Avisos con botón: películas en salas que siguen como "Próximamente", películas "En cartelera" sin función, y películas **"Estrenada en otro cine" que ya desaparecieron del cronograma** (→ "Salió de cartelera", su material pasa a los cinepolitos).
+4. **Sugerencia**: revisa taquilla, standees, lobby, salas y pasillos, los avisos y la tabla de movimientos. Lo que **ya está en su lugar aparece marcado como colocado** en el checklist. Abajo está el checklist de **otros materiales** (impreso y digital por área), que se guarda solo.
    - **Cambios a mano**: toca cualquier póster o standee (taquilla, lobby, gerencia, salas, pasillos) y elige otro material, déjalo vacío o agrega uno en un espacio libre. El selector muestra de dónde sale cada pieza y te avisa si es propensa a robo o si ya está en ese pasillo. La hoja de movimientos se recalcula sola. **Regenerar** borra tus cambios manuales (te pide confirmación).
    - **🖨 Imprimir hoja**: lista con casillas para el equipo que coloca.
    - **✓ Aplicar al inventario**: actualiza la ubicación de cada pieza y guarda la semana en el historial.
@@ -298,7 +323,7 @@ Las personas del aviso se cambian en **Configuración → Quién entrega el mate
 
 **Taquilla (4)**
 1. Toma la lista **Semana de estrenos** en orden. Si no hay póster de una película (o no se exhibe), pasa a la siguiente.
-2. Si no se completan los 4, rellena con películas marcadas como **Taquillera** que siguen **En cartelera**.
+2. Si no se completan los 4, rellena con la lista **Cajas de luz: taquilla** del cronograma y después con películas marcadas como **Taquillera** que siguen **En cartelera**. Las "Estrenada en otro cine" y "Salió de cartelera" nunca van.
 3. Si la película está en la lista de **Garantía Cinépolis**, avisa que lleve el sello (solo aplica en taquilla).
 4. Si el póster estaba en un pasillo, el movimiento dice exactamente de qué pasillo se quita.
 
@@ -323,7 +348,10 @@ Las personas del aviso se cambian en **Configuración → Quién entrega el mate
 - **Nunca se repite el mismo póster en el mismo pasillo** (las versiones de una misma película cuentan como el mismo póster).
 - Espacios libres por pasillo = carteleras totales − salas (pasillo 1-3: 27 − 3 = 24; pasillo 4-10: 43 − 7 = 36).
 - Con **"No repetir en ninguno de los 2 pasillos"**: primero cada película en un solo pasillo; si faltan, publicidad del cine; si aún faltan, se repite **pero en el otro pasillo**.
-- Siempre se usa la **versión más nueva**.
+- Siempre se usa la **versión más nueva** (con "Mínimos movimientos", si ya hay una versión anterior colocada, se queda esa).
+- Si una película ya tiene póster en un pasillo, se prefiere ese mismo pasillo (menos movimientos).
+
+**Mínimos movimientos** (opcional): lo esencial se hace igual (estrenos en taquilla, pósters de salas, prioridades VIP y apoyo especial, propensos a robo fuera de pasillos). Todo lo que ya está colocado y sigue siendo válido (próximo estreno, publicidad del cine, taquilleras que siguen en cartelera) se queda donde está en lugar de reacomodarse por prioridad.
 
 **Standees**
 - Grandes: solo los de la lista **Standees básicos** del cronograma, en orden, a taquilla (hasta el número configurado).
@@ -353,8 +381,10 @@ control-posters-vip/
     ├── components/                ← piezas reutilizables (modales, hoja de entrega…)
     ├── lib/
     │   ├── sugeridor.ts           ← reglas de colocación
-    │   ├── parseCronograma.ts     ← separa las listas del cronograma
+    │   ├── parseCronograma.ts     ← separa las listas y los otros materiales del cronograma
+    │   ├── lectorImagen.ts        ← limpia las imágenes y combina lecturas del OCR
     │   ├── ocr.ts / pdf.ts        ← lectura del PDF en el navegador
+    │   ├── seguridad.ts           ← dirección secreta, bloqueo por intentos, contraseñas
     │   ├── parseEmpleados.ts      ← lectura del PDF de horarios
     │   ├── tmdb.ts                ← búsqueda de pósters
     │   └── acciones.ts            ← escrituras a la base de datos + bitácora

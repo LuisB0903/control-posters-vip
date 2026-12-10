@@ -3,7 +3,8 @@
  *
  * Orden de llenado:
  *  1. Taquilla (4): estrenos del cronograma en orden; si no hay póster → siguiente.
- *     Si no se completan, se rellena con películas marcadas como "taquilleras" que siguen en cartelera.
+ *     Si no se completan, se rellena con la lista "Cajas de luz: taquilla" del cronograma y después
+ *     con películas marcadas como "taquilleras" que siguen en cartelera.
  *  2. Salas: sala exclusiva → póster de su película (aunque se repita en varias salas del mismo
  *     pasillo, mientras alcancen las piezas). Sala compartida → póster de la otra película.
  *     Sin póster → publicidad del cine.
@@ -15,6 +16,12 @@
  *     Con "no repetir en ningún pasillo": primero publicidad del cine y, si aún falta, se repite
  *     pero siempre en pasillos distintos.
  *  5. Standees: grandes → taquilla (solo los del cronograma). Chicos → taquilla y el resto al lobby.
+ *
+ * Modo "mínimos movimientos" (solo lo esencial): lo esencial se respeta igual (estrenos en taquilla,
+ * pósters de salas, prioridades VIP y apoyo especial, propensos a robo fuera de pasillos), pero todo
+ * lo que ya está colocado y sigue siendo válido se queda donde está en lugar de reacomodarse.
+ *
+ * En los dos modos, si la pieza sugerida ya está en ese lugar se marca como colocada en el checklist.
  */
 import type {
   Asignacion,
@@ -42,6 +49,7 @@ export interface EntradaSugeridor {
   listas: ListasSemana;
   salas: SalaSemana[];
   noRepetir: boolean;
+  pocosMovimientos?: boolean;
 }
 
 type Pasillo = 'pasillo13' | 'pasillo410';
@@ -64,6 +72,8 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
   const pelMap = new Map<string, Pelicula>();
   for (const p of e.peliculas) pelMap.set(p.id, p);
   const tituloDe = (id: string) => (pelMap.get(id) ? pelMap.get(id)!.titulo : '¿?');
+  /** Ya no se promociona: salió de cartelera o se estrenó en otro cine */
+  const fuera = (p: Pelicula) => p.estado === 'salio' || p.estado === 'otro_cine';
 
   const asignaciones: Asignacion[] = [];
   const avisos: string[] = [];
@@ -94,9 +104,22 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
   function hayPieza(lista: Material[]): boolean {
     return lista.some((m) => disponibles(m).length > 0);
   }
-  /** Toma la pieza de la versión más nueva disponible */
+  const pocos = !!e.pocosMovimientos;
+  /**
+   * Toma la pieza de la versión más nueva disponible.
+   * Con "mínimos movimientos", si ya hay una pieza (de cualquier versión) en ese lugar, se queda esa.
+   */
   function tomar(lista: Material[], destino: Ubicacion): { m: Material; p: Pieza; masNueva: number } | null {
     const masNueva = lista.length ? lista[0].version : 0;
+    if (pocos) {
+      for (const m of lista) {
+        const p = disponibles(m).find((x) => mismaUbic(x.ubic, destino));
+        if (p) {
+          usadas.add(clave(m, p.n));
+          return { m, p, masNueva };
+        }
+      }
+    }
     for (const m of lista) {
       const ds = disponibles(m).sort((a, b) => prioridadOrigen(a, destino) - prioridadOrigen(b, destino));
       if (ds.length) {
@@ -135,9 +158,15 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
     notas: string[],
     tituloVacio = '',
   ) {
+    const yaAhi = !!r && mismaUbic(r.p.ubic, zona);
     if (r && r.masNueva && r.m.version < r.masNueva) {
-      notas.push('Se usa v' + r.m.version + ' porque no hay piezas libres de v' + r.masNueva);
+      notas.push(
+        yaAhi && pocos
+          ? 'Se queda la v' + r.m.version + ' que ya está colocada (existe v' + r.masNueva + ')'
+          : 'Se usa v' + r.m.version + ' porque no hay piezas libres de v' + r.masNueva,
+      );
     }
+    if (yaAhi && !notas.some((n) => n.indexOf('Se queda') === 0)) notas.push('Ya estaba aquí');
     asignaciones.push({
       zona,
       grupo,
@@ -150,7 +179,23 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
       arte: r ? r.m.arte || null : null,
       imagenUrl: r ? r.m.imagenUrl : null,
       notas,
+      colocado: yaAhi || undefined,
     });
+  }
+
+  /** Piezas libres que hoy están en un lugar */
+  function enZona(zona: Ubicacion, roles: RolCategoria[]): { m: Material; p: Pieza }[] {
+    const r: { m: Material; p: Pieza }[] = [];
+    for (const m of e.materiales) {
+      if (roles.indexOf(rol(m)) < 0) continue;
+      for (const p of disponibles(m)) if (mismaUbic(p.ubic, zona)) r.push({ m, p });
+    }
+    return r;
+  }
+  /** Toma una pieza específica (la que ya está colocada) */
+  function quedarse(x: { m: Material; p: Pieza }) {
+    usadas.add(clave(x.m, x.p.n));
+    return { m: x.m, p: x.p };
   }
 
   /* ── 1. TAQUILLA ── */
@@ -167,6 +212,11 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
       avisos.push('Taquilla: "' + it.texto + '" no está en el inventario, se pasó a la siguiente.');
       continue;
     }
+    const pe = pelMap.get(it.peliculaId);
+    if (pe && fuera(pe)) {
+      avisos.push('Taquilla: "' + pe.titulo + '" se omitió (' + (pe.estado === 'salio' ? 'salió de cartelera' : 'se estrenó en otro cine') + ').');
+      continue;
+    }
     if (enTaquilla.indexOf(it.peliculaId) >= 0) continue;
     const r = tomar(materialesDe(it.peliculaId, ['cartelera']), TAQUILLA);
     if (!r) {
@@ -178,9 +228,35 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
     agregar(TAQUILLA, 'carteleras', r, 'pelicula', notas);
     enTaquilla.push(it.peliculaId);
   }
+  const enSalas = new Set<string>();
+  for (const s of e.salas) for (const p of s.peliculas) enSalas.add(p);
+  if (pocos && enTaquilla.length < capTaq) {
+    // se quedan los pósters de taquilla que siguen en cartelera
+    for (const x of enZona(TAQUILLA, ['cartelera'])) {
+      if (enTaquilla.length >= capTaq) break;
+      const pid = x.m.peliculaId;
+      const p = pid ? pelMap.get(pid) : null;
+      if (!p || enTaquilla.indexOf(p.id) >= 0) continue;
+      if (p.estado !== 'cartelera' && !enSalas.has(p.id)) continue;
+      const notas = ['Se queda: sigue en cartelera'];
+      if (garantia.indexOf(p.id) >= 0) notas.push('Colocar sello de Garantía Cinépolis');
+      agregar(TAQUILLA, 'carteleras', quedarse(x), 'pelicula', notas);
+      enTaquilla.push(p.id);
+    }
+  }
+  // Relleno con la lista "Cajas de luz: taquilla o cartelera" del cronograma
+  for (const pid of idsActivos(e.listas.cajasTaquilla || [])) {
+    if (enTaquilla.length >= capTaq) break;
+    const p = pelMap.get(pid);
+    if (!p || fuera(p) || enTaquilla.indexOf(pid) >= 0) continue;
+    const r = tomar(materialesDe(pid, ['cartelera']), TAQUILLA);
+    if (!r) continue;
+    const notas = ['Relleno: caja de luz de taquilla (cronograma)'];
+    if (garantia.indexOf(pid) >= 0) notas.push('Colocar sello de Garantía Cinépolis');
+    agregar(TAQUILLA, 'carteleras', r, 'pelicula', notas);
+    enTaquilla.push(pid);
+  }
   if (enTaquilla.length < capTaq) {
-    const enSalas = new Set<string>();
-    for (const s of e.salas) for (const p of s.peliculas) enSalas.add(p);
     const rellenos = e.peliculas
       .filter((p) => p.taquillera && p.estado === 'cartelera' && enTaquilla.indexOf(p.id) < 0)
       .sort((a, b) => Number(enSalas.has(b.id)) - Number(enSalas.has(a.id)) || a.titulo.localeCompare(b.titulo));
@@ -242,6 +318,7 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
    *    si no hay de esa, se intenta con las demás; si no hay de ninguna, publicidad del cine.
    *  - Las salas exclusivas se surten primero para que la película repetida tenga póster donde está sola.
    */
+  const yaEnSala = (pid: string, zona: Ubicacion) => segurosDe(pid).concat(roboDe(pid)).some((m) => disponibles(m).some((p) => mismaUbic(p.ubic, zona)));
   const exclusivas = salasOrdenadas.filter((s) => s.peliculas.length === 1);
   const compartidas = salasOrdenadas.filter((s) => s.peliculas.length > 1);
 
@@ -269,7 +346,14 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
     // primero las películas que solo están en esta sala, luego las que aún no tienen póster en otra sala
     const orden = s.peliculas
       .map((pid, i) => ({ pid, i, salas: (salasDe.get(pid) || []).length, tiene: conPosterEnSala.has(pid) ? 1 : 0 }))
-      .sort((a, b) => Number(a.salas > 1) - Number(b.salas > 1) || a.tiene - b.tiene || a.salas - b.salas || a.i - b.i)
+      .sort(
+        (a, b) =>
+          (pocos ? Number(yaEnSala(b.pid, zona)) - Number(yaEnSala(a.pid, zona)) : 0) ||
+          Number(a.salas > 1) - Number(b.salas > 1) ||
+          a.tiene - b.tiene ||
+          a.salas - b.salas ||
+          a.i - b.i,
+      )
       .map((x) => x.pid);
     const sinPoster: string[] = [];
     let colocada = false;
@@ -317,6 +401,11 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
         a.titulo.localeCompare(b.titulo),
     );
 
+  const prioridadMat = (m: Material) => {
+    const p = m.peliculaId ? pelMap.get(m.peliculaId) : null;
+    return p ? prioridad(p) : 2000;
+  };
+
   /* ── 3. ZONAS VIGILADAS: LOBBY Y GERENCIA ── */
   const pasGerencia: Pasillo | null = cfg.gerenciaPasillo === 'ninguno' ? null : cfg.gerenciaPasillo || 'pasillo13';
   const vigiladas = [
@@ -337,10 +426,29 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
     agregar(v.zona, 'carteleras', r, tipo, notas);
   }
 
+  const esCandidata = new Set(candidatas.map((p) => p.id));
+  // Pase 0 (mínimos movimientos): se queda lo que ya está en lobby y gerencia y sigue siendo válido
+  if (pocos) {
+    for (const v of vigiladas) {
+      const actuales = enZona(v.zona, ['cartelera', 'publicidad']).sort(
+        (a, b) => (a.m.peliculaId ? 0 : 1) - (b.m.peliculaId ? 0 : 1) || prioridadMat(a.m) - prioridadMat(b.m),
+      );
+      for (const x of actuales) {
+        if (v.puestos.size >= v.cap) break;
+        const esPub = rol(x.m) === 'publicidad';
+        const id = esPub ? x.m.id : x.m.peliculaId;
+        if (!id || (!esPub && !esCandidata.has(id))) continue;
+        if (v.puestos.has(id) || (v.zona.tipo === 'gerencia' && pasGerencia && puesto[pasGerencia].has(id))) continue;
+        ponerEnVigilada(v, id, quedarse(x), esPub ? 'publicidad' : 'pelicula', ['Se queda en su lugar'].concat(x.m.propensoRobo ? ['Propenso a robo: zona vigilada'] : []));
+      }
+    }
+  }
+
   // Pase A: pósters propensos a robo (película o publicidad)
   const roboSinLugar: string[] = [];
   for (const p of candidatas) {
     if (!hayPieza(roboDe(p.id))) continue;
+    if (vigiladas.some((v) => v.puestos.has(p.id))) continue;
     const v = zonaVigiladaPara(p.id);
     if (!v) {
       roboSinLugar.push(p.titulo);
@@ -351,6 +459,7 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
   }
   for (const m of publicidades.filter((x) => x.propensoRobo)) {
     if (!disponibles(m).length) continue;
+    if (vigiladas.some((v) => v.puestos.has(m.id))) continue;
     const v = zonaVigiladaPara(m.id);
     if (!v) {
       roboSinLugar.push(m.titulo);
@@ -368,6 +477,7 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
   for (const p of candidatas) {
     if (!vigiladas.some((v) => v.puestos.size < v.cap)) break;
     if (!hayPieza(segurosDe(p.id))) continue;
+    if (vigiladas.some((v) => v.puestos.has(p.id))) continue;
     const v = zonaVigiladaPara(p.id);
     if (!v) continue;
     const r = tomar(segurosDe(p.id), v.zona);
@@ -410,11 +520,59 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
     return true;
   }
 
-  // Pase 1: cada película en un pasillo (el que tenga más espacio libre proporcional)
+  const pubEnAlguno = new Set<string>();
+  const conservadas = new Set<string>(); // películas que se quedaron en su pasillo (pase 0)
+
+  // Pase 0 (mínimos movimientos): se queda lo que ya está en cada pasillo y sigue siendo válido.
+  // Se deja lugar para las prioridades VIP y de apoyo especial que aún no están colocadas.
+  if (pocos) {
+    const enVigiladas = new Set<string>();
+    vigiladas.forEach((v) => v.puestos.forEach((id) => enVigiladas.add(id)));
+    const actualesDe = (z: Pasillo) => enZona(zonaDe(z), ['cartelera', 'publicidad']).filter((x) => !x.m.propensoRobo);
+    const yaEnPasillo = new Set<string>();
+    PASILLOS.forEach((z) => actualesDe(z).forEach((x) => x.m.peliculaId && yaEnPasillo.add(x.m.peliculaId)));
+    const pendientes = candidatas.filter(
+      (p) => (vip.indexOf(p.id) >= 0 || apoyo.indexOf(p.id) >= 0) && !enVigiladas.has(p.id) && !yaEnPasillo.has(p.id) && hayPieza(segurosDe(p.id)),
+    ).length;
+    const reserva: Record<Pasillo, number> = { pasillo13: Math.floor(pendientes / 2), pasillo410: Math.ceil(pendientes / 2) };
+    for (const z of PASILLOS) {
+      const actuales = actualesDe(z).sort(
+        (a, b) => (a.m.peliculaId ? 0 : 1) - (b.m.peliculaId ? 0 : 1) || prioridadMat(a.m) - prioridadMat(b.m),
+      );
+      for (const x of actuales) {
+        if (libre(z) - reserva[z] <= 0) break;
+        const esPub = rol(x.m) === 'publicidad';
+        const id = esPub ? x.m.id : x.m.peliculaId;
+        if (!id || (!esPub && !esCandidata.has(id)) || puesto[z].has(id)) continue;
+        if (e.noRepetir && PASILLOS.some((o) => o !== z && puesto[o].has(id))) continue;
+        const r = quedarse(x);
+        const notas = ['Se queda en su lugar'];
+        if (!esPub) {
+          const p = pelMap.get(id);
+          if (p && prioridad(p) < 1000) notas.push('Prioridad del cronograma');
+        }
+        agregar(zonaDe(z), 'carteleras', r, esPub ? 'publicidad' : 'pelicula', notas);
+        puesto[z].add(id);
+        if (esPub) pubEnAlguno.add(id);
+        else conservadas.add(id);
+        cuenta[z]++;
+      }
+    }
+  }
+
+  /** ¿En qué pasillos ya hay una pieza de esta película? (se prefiere no moverla de pasillo) */
+  const pasilloActual = (pid: string) =>
+    PASILLOS.filter((z) => segurosDe(pid).some((m) => disponibles(m).some((p) => p.ubic.tipo === z)));
+
+  // Pase 1: cada película en un pasillo (de preferencia donde ya está; si no, el de más espacio libre proporcional)
   for (const p of candidatas) {
     if (!hayPieza(segurosDe(p.id))) continue;
+    if (conservadas.has(p.id)) continue;
+    const ya = pasilloActual(p.id);
     const orden = PASILLOS.slice().sort(
-      (a, b) => (cap[b] ? libre(b) / cap[b] : -1) - (cap[a] ? libre(a) / cap[a] : -1),
+      (a, b) =>
+        Number(ya.indexOf(b) >= 0) - Number(ya.indexOf(a) >= 0) ||
+        (cap[b] ? libre(b) / cap[b] : -1) - (cap[a] ? libre(a) / cap[a] : -1),
     );
     for (const z of orden) if (colocarPelicula(p, z, null)) break;
   }
@@ -422,7 +580,6 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
     for (const p of candidatas)
       for (const z of PASILLOS) if (!puesto[z].has(p.id)) colocarPelicula(p, z, nota);
   }
-  const pubEnAlguno = new Set<string>();
   PASILLOS.forEach((z) => puesto[z].forEach((id) => pubEnAlguno.add(id)));
   function rellenarPublicidad(permitirEntrePasillos: boolean) {
     for (const z of PASILLOS) {
@@ -459,7 +616,7 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
     if (grandes >= capGrandes) break;
     if (!it.activo || !it.peliculaId || hechosGrandes.has(it.peliculaId)) continue;
     const p = pelMap.get(it.peliculaId);
-    if (!p || p.estado === 'salio') continue;
+    if (!p || fuera(p)) continue;
     const r = tomar(materialesDe(p.id, ['standee_grande']), TAQUILLA);
     if (!r) continue;
     hechosGrandes.add(p.id);
@@ -471,18 +628,22 @@ export function generarSugerencia(e: EntradaSugeridor): ResultadoSugerencia {
   const pushUnico = (id: string) => {
     if (ordenChicos.indexOf(id) < 0) ordenChicos.push(id);
   };
+  if (pocos) {
+    // primero los standees pequeños que ya están puestos
+    for (const z of [TAQUILLA, LOBBY]) enZona(z, ['standee_chico']).forEach((x) => x.m.peliculaId && pushUnico(x.m.peliculaId));
+  }
   idsActivos(e.listas.standees).forEach(pushUnico);
   idsActivos(e.listas.estrenos).forEach(pushUnico);
   e.peliculas.filter((p) => p.taquillera && p.estado === 'cartelera').forEach((p) => pushUnico(p.id));
   candidatas.forEach((p) => pushUnico(p.id));
-  e.peliculas.filter((p) => p.estado !== 'salio').forEach((p) => pushUnico(p.id));
+  e.peliculas.filter((p) => !fuera(p)).forEach((p) => pushUnico(p.id));
 
   let chicosTaq = 0;
   let chicosLobby = 0;
   const sinLimiteLobby = cfg.standeesChicosLobby <= 0;
   for (const id of ordenChicos) {
     const p = pelMap.get(id);
-    if (!p || p.estado === 'salio') continue;
+    if (!p || fuera(p)) continue;
     let destino: Ubicacion | null = null;
     if (chicosTaq < cfg.standeesChicosTaquilla) destino = TAQUILLA;
     else if (sinLimiteLobby || chicosLobby < cfg.standeesChicosLobby) destino = LOBBY;

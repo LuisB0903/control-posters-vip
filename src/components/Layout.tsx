@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { claveDebil } from '../lib/seguridad';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { BotonTema, Cargando, Icono } from './ui';
@@ -31,6 +32,7 @@ export default function Layout() {
   const data = useData();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const loc = useLocation();
+  const debil = claveDebil();
 
   // Apartados antiguos sin turno → se ordenan por llegada una sola vez
   const sincronizado = useRef(false);
@@ -151,6 +153,17 @@ export default function Layout() {
       <div className="principal">
         <main className="contenido">
           {data.error && <div className="alerta alerta-error">Error de conexión con la base de datos: {data.error}</div>}
+          {debil && loc.pathname !== '/admin/administradores' && (
+            <div className="alerta alerta-aviso fila-entre">
+              <span>
+                <b>Tu contraseña es débil.</b> Cualquiera que la adivine entra al panel. Cámbiala por una de al menos 10
+                caracteres con letras y números.
+              </span>
+              <NavLink className="btn btn-chico btn-vip" to="/admin/administradores">
+                <Icono n="key" /> Cambiar contraseña
+              </NavLink>
+            </div>
+          )}
           {data.listo ? <Outlet /> : <Cargando texto="Cargando datos…" />}
         </main>
       </div>
