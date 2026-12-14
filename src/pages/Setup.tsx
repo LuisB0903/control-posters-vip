@@ -7,7 +7,7 @@ import { CATEGORIAS_DEFAULT, CONFIG_DEFAULT } from '../types';
 import { CampoClave, Cargando, Icono } from '../components/ui';
 import { MarcoAcceso } from '../components/Acceso';
 import { errorTexto } from '../lib/utilidades';
-import { AYUDA_CLAVE, problemaClave, RUTA_ACCESO } from '../lib/seguridad';
+import { AYUDA_CLAVE, problemaClave } from '../lib/seguridad';
 
 /** Pantalla que solo aparece una vez: crea al primer administrador y la configuración inicial */
 export default function Setup() {
@@ -30,7 +30,7 @@ export default function Setup() {
   }, []);
 
   if (estado === 'revisando') return <Cargando />;
-  // ya configurado: esta pantalla deja de existir (no se revela dónde está el inicio de sesión)
+  // ya configurado: esta pantalla deja de existir
   if (estado === 'hecho') return <Navigate to="/" replace />;
 
   const crear = async (e: FormEvent) => {
@@ -75,7 +75,7 @@ export default function Setup() {
       titulo="Configuración inicial"
       descripcion="Crea al primer administrador del panel. Esta pantalla solo funciona una vez."
       pie={
-        <Link to={RUTA_ACCESO}>
+        <Link to="/entrar">
           <Icono n="arrow_back" /> Volver a iniciar sesión
         </Link>
       }

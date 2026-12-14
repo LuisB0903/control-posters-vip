@@ -9,6 +9,7 @@ import { etiquetaUbic } from '../lib/ubicaciones';
 import { aDate, fmtFecha, fmtFechaHora, idSemana, semanaActual } from '../lib/fechas';
 import { Icono, Poster, useUI } from '../components/ui';
 import { etiquetaVersion, moverPiezasABodega, nombreMaterial } from '../lib/acciones';
+import { URL_PUBLICA } from '../lib/apps';
 import { errorTexto } from '../lib/utilidades';
 import { iconoAccion } from '../lib/bitacora';
 import type { Movimiento, RolCategoria, ZonaTipo } from '../types';
@@ -78,10 +79,9 @@ export default function Inicio() {
   /* ── semana ── */
   const hoy = semanaActual(d.config);
   const semana = d.semanas.find((s) => s.id === idSemana(hoy.anio, hoy.semana));
-  const urlPublica = window.location.href.split('#')[0] + '#/';
   const copiar = () => {
-    if (navigator.clipboard) navigator.clipboard.writeText(urlPublica).then(() => toast('Enlace copiado'));
-    else toast(urlPublica, 'info');
+    if (navigator.clipboard) navigator.clipboard.writeText(URL_PUBLICA).then(() => toast('Enlace copiado'));
+    else toast(URL_PUBLICA, 'info');
   };
 
   const moverABodega = (a: (typeof alertas)[number]) =>
@@ -373,7 +373,7 @@ export default function Inicio() {
                 </span>
                 <span className="acceso-rapido-texto">
                   <b>Copiar enlace del portal</b>
-                  <span className="mono">{urlPublica.replace(/^https?:\/\//, '')}</span>
+                  <span className="mono">{URL_PUBLICA.replace(/^https?:\/\//, '')}</span>
                 </span>
                 <Icono n="content_copy" className="acceso-rapido-flecha" />
               </button>

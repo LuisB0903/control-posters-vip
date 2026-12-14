@@ -16,13 +16,13 @@ import Movimientos from './pages/Movimientos';
 import Administradores from './pages/Administradores';
 import Configuracion from './pages/Configuracion';
 import Cinepolitos from './pages/Cinepolitos';
-import { haySesionExpirada, RUTA_ACCESO } from './lib/seguridad';
+import { AvisoSinConexion } from './components/Instalar';
+import { APP } from './lib/apps';
 
 function RequiereAdmin() {
   const { usuario, admin, cargando, salir } = useAuth();
   if (cargando) return <Cargando texto="Verificando sesión…" />;
-  // Sin sesión no se muestra (ni se sugiere) dónde está el inicio de sesión: se regresa a la página pública
-  if (!usuario) return <Navigate to={haySesionExpirada() ? RUTA_ACCESO : '/'} replace />;
+  if (!usuario) return <Navigate to="/entrar" replace />;
   if (!admin || !admin.activo)
     return (
       <div className="centro-pantalla">
@@ -56,29 +56,46 @@ function SinConfigurar() {
   );
 }
 
+/** App pública: no incluye ninguna ruta del panel */
+function RutasCinepolitos() {
+  return (
+    <Routes>
+      <Route path="/" element={<Cinepolitos />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+/** App del panel: solo se llega aquí por la dirección secreta, así que sin sesión abre el inicio de sesión */
+function RutasPanel() {
+  return (
+    <Routes>
+      <Route path="/entrar" element={<Login />} />
+      <Route path="/admin/configuracion-inicial" element={<Setup />} />
+      <Route path="/admin" element={<RequiereAdmin />}>
+        <Route index element={<Inicio />} />
+        <Route path="sugeridor" element={<Sugeridor />} />
+        <Route path="inventario" element={<Inventario />} />
+        <Route path="cinepolitos" element={<Apartados />} />
+        <Route path="semanas" element={<Semanas />} />
+        <Route path="empleados" element={<Empleados />} />
+        <Route path="movimientos" element={<Movimientos />} />
+        <Route path="administradores" element={<Administradores />} />
+        <Route path="configuracion" element={<Configuracion />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/admin" replace />} />
+    </Routes>
+  );
+}
+
 export default function App() {
   if (!configurado) return <SinConfigurar />;
   return (
     <UIProvider>
+      <AvisoSinConexion />
       <AuthProvider>
         <HashRouter>
-          <Routes>
-            <Route path="/" element={<Cinepolitos />} />
-            <Route path={RUTA_ACCESO} element={<Login />} />
-            <Route path="/admin/configuracion-inicial" element={<Setup />} />
-            <Route path="/admin" element={<RequiereAdmin />}>
-              <Route index element={<Inicio />} />
-              <Route path="sugeridor" element={<Sugeridor />} />
-              <Route path="inventario" element={<Inventario />} />
-              <Route path="cinepolitos" element={<Apartados />} />
-              <Route path="semanas" element={<Semanas />} />
-              <Route path="empleados" element={<Empleados />} />
-              <Route path="movimientos" element={<Movimientos />} />
-              <Route path="administradores" element={<Administradores />} />
-              <Route path="configuracion" element={<Configuracion />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          {APP === 'panel' ? <RutasPanel /> : <RutasCinepolitos />}
         </HashRouter>
       </AuthProvider>
     </UIProvider>

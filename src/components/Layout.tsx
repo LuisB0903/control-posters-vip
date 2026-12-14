@@ -3,6 +3,8 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { claveDebil } from '../lib/seguridad';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
+import { URL_PUBLICA } from '../lib/apps';
+import { BotonInstalar } from './Instalar';
 import { BotonTema, Cargando, Icono } from './ui';
 import { alertasVersiones, materialesVencidos } from '../lib/alertas';
 import { idSemana, semanaActual } from '../lib/fechas';
@@ -110,11 +112,12 @@ export default function Layout() {
                 : 'Cronograma pendiente de cargar'}
             </span>
           </NavLink>
-          <a className="nav-item" href="#/" target="_blank" rel="noreferrer">
+          <a className="nav-item" href={URL_PUBLICA} target="_blank" rel="noreferrer">
             <Icono n="local_activity" />
             <span>Página de cinepolitos</span>
             <Icono n="open_in_new" className="nav-externo" />
           </a>
+          <BotonInstalar className="nav-item" />
         </div>
       </aside>
       {menuAbierto && <div className="velo" onClick={() => setMenuAbierto(false)} />}
@@ -130,7 +133,7 @@ export default function Layout() {
           <span className="cab-ubicacion-actual">{actual ? actual.t : 'Inicio'}</span>
         </div>
         <div className="cab-der">
-          <a className="btn btn-chico btn-fantasma oculto-movil" href="#/" target="_blank" rel="noreferrer">
+          <a className="btn btn-chico btn-fantasma oculto-movil" href={URL_PUBLICA} target="_blank" rel="noreferrer">
             <Icono n="local_activity" /> Portal cinepolitos
           </a>
           <BotonTema />

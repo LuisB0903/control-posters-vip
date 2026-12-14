@@ -6517,3 +6517,70 @@ input.por-revisar {
   font-size: 10px;
   white-space: nowrap;
 }
+
+/* ═════════ APP INSTALABLE ═════════ */
+.ingreso-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+button.nav-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.instalar-pasos {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 14px;
+  line-height: 1.5;
+}
+.instalar-pasos .ico {
+  font-size: 19px;
+  vertical-align: -4px;
+}
+.sin-conexion {
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--oro);
+  color: #14161d;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sin-conexion .ico {
+  font-size: 18px;
+}
+@media print {
+  .sin-conexion {
+    display: none;
+  }
+}
+/* En celular el botón de instalar va en su propia fila para no apretar el campo del ID */
+@media (max-width: 680px) {
+  .portal-cab > .fila {
+    flex-wrap: wrap !important;
+    width: 100%;
+  }
+  .portal-cab > .fila > .portal-form,
+  .portal-cab > .fila > .portal-id {
+    flex: 1 1 calc(100% - 60px);
+    max-width: calc(100% - 60px);
+  }
+  .portal-instalar {
+    order: 1;
+    width: 100%;
+    justify-content: center;
+  }
+}

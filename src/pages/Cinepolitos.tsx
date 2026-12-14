@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, doc, getDoc, onSnapshot, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '../firebase';
+import { BotonInstalar } from '../components/Instalar';
 import { BotonTema, Buscador, Cargando, Icono, Modal, Poster, useUI, Vacio } from '../components/ui';
 import { aDate, fmtFecha } from '../lib/fechas';
 import { contiene } from '../lib/texto';
@@ -318,6 +319,7 @@ export default function Cinepolitos() {
                 )}
               </form>
             )}
+            <BotonInstalar className="btn btn-chico portal-instalar" />
             <BotonTema />
           </div>
         </header>

@@ -5,11 +5,13 @@
  */
 
 /**
- * Dirección (dentro de la página) del inicio de sesión de administración.
- * No aparece en ningún botón ni enlace de la página pública: guárdala en favoritos.
- * Se puede cambiar al compilar con la variable VITE_RUTA_ACCESO (ej. en un secreto de GitHub).
+ * Dirección (dentro del sitio) del inicio de sesión de administración.
+ * Es la carpeta donde vive la app del panel. No aparece en ningún botón ni enlace de la página pública:
+ * guárdala en favoritos o instala el panel como app.
+ * Se puede cambiar al compilar con la variable VITE_RUTA_ACCESO (ej. en un secreto de GitHub);
+ * el valor por defecto y la validación están en pwa/plugin.ts.
  */
-export const RUTA_ACCESO = '/' + String(import.meta.env.VITE_RUTA_ACCESO || 'acceso-7k4m2q').replace(/^\/+/, '');
+export const RUTA_ACCESO: string = import.meta.env.VITE_RUTA_ACCESO;
 
 /** Minutos sin usar el panel antes de cerrar la sesión automáticamente */
 export const MINUTOS_INACTIVIDAD = 30;
@@ -119,14 +121,6 @@ export function tomarSesionExpirada(): boolean {
     const v = sessionStorage.getItem(CLAVE_EXPIRADA) === '1';
     sessionStorage.removeItem(CLAVE_EXPIRADA);
     return v;
-  } catch {
-    return false;
-  }
-}
-
-export function haySesionExpirada(): boolean {
-  try {
-    return sessionStorage.getItem(CLAVE_EXPIRADA) === '1';
   } catch {
     return false;
   }

@@ -6,6 +6,8 @@ import { auth, correoDeId, db } from '../firebase';
 import { useAuth } from '../context/AuthContext';
 import { CampoClave, Icono } from '../components/ui';
 import { MarcoAcceso } from '../components/Acceso';
+import { BotonInstalar } from '../components/Instalar';
+import { URL_PUBLICA } from '../lib/apps';
 import { errorTexto } from '../lib/utilidades';
 import {
   bloqueoRestante,
@@ -78,9 +80,12 @@ export default function Login() {
       titulo="Iniciar sesión"
       descripcion="Entra con tu ID y contraseña de administrador."
       pie={
-        <a href="#/">
-          <Icono n="local_activity" /> Ir a la página de cinepolitos
-        </a>
+        <>
+          <BotonInstalar className="btn btn-chico" />
+          <a href={URL_PUBLICA}>
+            <Icono n="local_activity" /> Ir a la página de cinepolitos
+          </a>
+        </>
       }
     >
       {sinSetup && (

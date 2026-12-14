@@ -159,14 +159,14 @@ npm run dev
 
 Abre la dirección que aparece (normalmente <http://localhost:5173>).
 
-- `http://localhost:5173/#/` → página de **cinepolitos**.
-- `http://localhost:5173/#/acceso-7k4m2q` → **inicio de sesión de administración** (dirección por defecto; ver "Seguridad del acceso" para cambiarla).
+- `http://localhost:5173/cinepolitos/` → página de **cinepolitos**.
+- `http://localhost:5173/acceso-7k4m2q/` → **inicio de sesión de administración** (dirección por defecto; ver "Seguridad del acceso" para cambiarla).
 
-> La página de cinepolitos **no tiene ningún botón** hacia la administración y `#/admin` sin sesión regresa a la página pública. Guarda la dirección del inicio de sesión en favoritos.
+> La página de cinepolitos **no tiene ningún botón** hacia la administración. Guarda la dirección del inicio de sesión en favoritos o instala el panel como app (ver 6.3.2).
 
 ### Crear el primer administrador
 
-La primera vez entra a **`#/admin/configuracion-inicial`** (o en el login aparece el enlace "Crea el primero aquí"):
+La primera vez entra a la dirección de administración y, en el inicio de sesión, toca **"Crea el primero"**:
 
 1. Escribe tu **ID** (con este vas a iniciar sesión), tu **nombre** y una **contraseña** (mínimo 10 caracteres, con letras y números, sin incluir tu ID).
 2. **Crear administrador**. Entrarás directo al panel.
@@ -206,25 +206,44 @@ git push -u origin main
 https://TU-USUARIO.github.io/control-posters-vip/
 ```
 
-- Cinepolitos: `https://TU-USUARIO.github.io/control-posters-vip/#/`
-- Administración: `https://TU-USUARIO.github.io/control-posters-vip/#/` + tu dirección secreta (ver abajo)
+- Cinepolitos: `https://TU-USUARIO.github.io/control-posters-vip/cinepolitos/` (la dirección corta, sin `cinepolitos/`, también lleva ahí)
+- Administración: `https://TU-USUARIO.github.io/control-posters-vip/` + tu dirección secreta + `/` (ver abajo)
 
 ### 6.3.1 Seguridad del acceso (recomendado)
 
 Como el repositorio es público, cualquiera podría ver la dirección por defecto del inicio de sesión en el código. Ponle una propia:
 
 1. En el repositorio → **Settings → Secrets and variables → Actions → New repository secret**.
-2. Nombre: `RUTA_ACCESO`. Valor: una palabra difícil de adivinar, por ejemplo `entrada-q7m3x9` (sin espacios).
-3. Vuelve a publicar (Actions → "Publicar en GitHub Pages" → **Run workflow**). El inicio de sesión quedará en `…/#/entrada-q7m3x9`.
+2. Nombre: `RUTA_ACCESO`. Valor: una palabra difícil de adivinar, por ejemplo `entrada-q7m3x9` (sin espacios ni acentos).
+3. Vuelve a publicar (Actions → "Publicar en GitHub Pages" → **Run workflow**). El inicio de sesión quedará en `…/control-posters-vip/entrada-q7m3x9/`. La forma anterior (`…/#/entrada-q7m3x9`) también funciona.
+
+> Usa solo letras sin acento, números y guiones. Si cambias la dirección después, hay que desinstalar la app del panel y volver a instalarla desde la nueva.
 
 Además, el panel ya trae:
 
-- **Sin botón ni enlace** al panel en la página pública; `#/admin` y `#/admin/login` llevan a la página de cinepolitos si no hay sesión.
+- **Sin botón ni enlace** al panel en la página pública; `#/admin` lleva a la página de cinepolitos.
 - **Bloqueo por intentos**: 5 contraseñas incorrectas bloquean el formulario 5 minutos (luego 10, 20… hasta 1 hora). Firebase también limita los intentos por su lado.
 - **Sesión que no se queda abierta**: por defecto la sesión se borra al cerrar el navegador (marca "Mantener la sesión en este equipo" solo en tu propio equipo) y se cierra sola tras **30 minutos sin uso**.
 - **Contraseñas fuertes**: mínimo 10 caracteres con letras y números. Si entras con una contraseña débil, el panel te pide cambiarla.
 
 > La dirección secreta solo evita que la encuentren por casualidad; la protección real es la contraseña y las reglas de Firestore. En Firebase → Authentication → **Settings** conviene activar también **Password policy** (mínimo 10 caracteres) y **Email enumeration protection**.
+
+### 6.3.2 Instalar como app (computadora, Android y iPhone)
+
+Son **dos apps distintas** y pueden estar las dos en el mismo equipo:
+
+| App | Ícono | Desde dónde se instala | Qué abre |
+|---|---|---|---|
+| **Cinepolitos** | Rojo | La página pública | El portal para apartar |
+| **Panel Pósters** | Negro con dorado | Tu dirección secreta | El inicio de sesión o, con sesión abierta, el panel |
+
+1. Abre la dirección de la app que quieres en el navegador.
+2. Toca **Instalar app**. En Chrome y Edge se abre la ventana de instalación; en iPhone y iPad aparecen los pasos (**Compartir → Agregar a inicio**).
+
+- Para instalar el panel en otro equipo, abre ahí la dirección secreta. Compártela solo con administradores.
+- En iPhone la app no comparte la sesión con Safari: inicia sesión una vez dentro de la app. Marca **"Mantener la sesión"** si el teléfono es tuyo.
+- Las apps se actualizan solas: al publicar cambios, se ven la siguiente vez que se abren.
+- Se necesita internet para ver y guardar datos.
 
 ### 6.4 Actualizar el sitio después
 
@@ -370,13 +389,14 @@ control-posters-vip/
 ├── index.html
 ├── package.json
 ├── vite.config.ts
-├── public/favicon.svg
+├── pwa/                           ← genera las dos apps instalables al compilar
+├── public/                        ← favicon e íconos de las apps
 └── src/
     ├── firebase-config.ts         ← ⚠️ aquí va TU configuración de Firebase
     ├── firebase.ts                ← conexión a Firebase
     ├── types.ts                   ← tipos de datos y valores por defecto
     ├── styles.css                 ← diseño (modo claro y oscuro)
-    ├── App.tsx                    ← rutas
+    ├── App.tsx                    ← rutas (las del portal y las del panel)
     ├── context/                   ← sesión y datos en tiempo real
     ├── components/                ← piezas reutilizables (modales, hoja de entrega…)
     ├── lib/
